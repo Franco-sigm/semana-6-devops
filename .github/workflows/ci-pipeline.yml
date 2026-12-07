@@ -1,0 +1,47 @@
+name: CI Pipeline - Catalogo Documental DevOps
+
+# Se activa en push y pull_request hacia la rama principal main
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-test-validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Obtener el código del repositorio
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Validar configuración declarativa de Docker Compose
+      - name: Validate compose configuration
+        run: docker compose config -q
+
+      # 3. Configurar Python y ejecutar pruebas unitarias de la API (/health y /api/documentos)
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install API dependencies and run pytest
+        run: |
+          pip install --upgrade pip
+          pip install -r api/requirements.txt
+          pytest -v api/tests
+
+      # 4. Construir imágenes Docker de API y Frontend
+      - name: Build Docker images
+        run: |
+          docker build -t catalogo-api:ci ./api
+          docker build -t catalogo-frontend:ci ./frontend
+
+      # 5. Deploy simulado (sin publicar en servidores externos)
+      - name: Simulated deployment
+        run: |
+          echo "=== DESPLIEGUE SIMULADO (ENTORNO CONTROLADO) ==="
+          echo "Comando de referencia local: docker compose up -d --build"
+          echo "Verificación esperada: http://localhost:8080 y endpoints /health, /api/documentos"
+          echo "Despliegue simulado completado sin publicación externa."

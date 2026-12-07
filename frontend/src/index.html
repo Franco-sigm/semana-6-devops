@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo Documental Administrativo - DevOps</title>
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      margin: 0;
+      background-color: #f4f6f9;
+      color: #1f2937;
+    }
+    header {
+      background-color: #14532d;
+      color: #ffffff;
+      padding: 1.5rem 2rem;
+    }
+    header h1 {
+      margin: 0 0 0.25rem 0;
+      font-size: 1.5rem;
+    }
+    main {
+      max-width: 960px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    .status-bar {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .badge {
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: bold;
+    }
+    .ok {
+      background-color: #dcfce7;
+      color: #166534;
+    }
+    .err {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+    .controls {
+      margin-bottom: 1rem;
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    select, button {
+      padding: 0.5rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.95rem;
+    }
+    button {
+      background-color: #15803d;
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #166534;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    th, td {
+      padding: 0.85rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    th {
+      background-color: #f8fafc;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Repositorio Centralizado de Documentos (Simulado)</h1>
+    <p style="margin:0; opacity:0.9;">Unidad Administrativa — Consulta estandarizada de versiones y categorías</p>
+  </header>
+
+  <main>
+    <div class="status-bar">
+      <div>
+        <strong>Estado de la API:</strong> <span id="api-status">Consultando...</span>
+      </div>
+      <span id="health-badge" class="badge">Verificando</span>
+    </div>
+
+    <div class="controls">
+      <label for="filtro-categoria" style="align-self:center;"><strong>Categoría:</strong></label>
+      <select id="filtro-categoria">
+        <option value="ALL">Todas las categorías</option>
+      </select>
+      <button type="button" onclick="cargarDatos()">Actualizar catálogo</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Documento</th>
+          <th>Categoría</th>
+          <th>Versión</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-documentos">
+        <tr><td colspan="5">Cargando documentos...</td></tr>
+      </tbody>
+    </table>
+  </main>
+
+  <script>
+    let documentosCache = [];
+
+    async function verificarSalud() {
+      const badge = document.getElementById("health-badge");
+      const texto = document.getElementById("api-status");
+      try {
+        const res = await fetch("/health");
+        if (!res.ok) throw new Error("Respuesta no OK");
+        const data = await res.json();
+        texto.textContent = `Servicio ${data.service} (${data.environment})`;
+        badge.textContent = `OK (${data.status})`;
+        badge.className = "badge ok";
+      } catch (e) {
+        texto.textContent = "No disponible";
+        badge.textContent = "ERROR";
+        badge.className = "badge err";
+      }
+    }
+
+    function poblarCategorias(docs) {
+      const select = document.getElementById("filtro-categoria");
+      const actual = select.value;
+      const categorias = [...new Set(docs.map(d => d.categoria))];
+      select.innerHTML = `<option value="ALL">Todas las categorías</option>`;
+      categorias.forEach(cat => {
+        const opt = document.createElement("option");
+        opt.value = cat;
+        opt.textContent = cat;
+        select.appendChild(opt);
+      });
+      if (categorias.includes(actual)) {
+        select.value = actual;
+      }
+    }
+
+    function renderTabla() {
+      const filtro = document.getElementById("filtro-categoria").value;
+      const tbody = document.getElementById("tabla-documentos");
+      const filtrados = filtro === "ALL"
+        ? documentosCache
+        : documentosCache.filter(d => d.categoria === filtro);
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5">No hay documentos para la categoría seleccionada.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(doc => `
+        <tr>
+          <td>${doc.id}</td>
+          <td>${doc.titulo}</td>
+          <td>${doc.categoria}</td>
+          <td>v${doc.version}</td>
+          <td>${doc.estado}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function cargarDatos() {
+      await verificarSalud();
+      const tbody = document.getElementById("tabla-documentos");
+      try {
+        const res = await fetch("/api/documentos");
+        if (!res.ok) throw new Error("Error al obtener documentos");
+        const data = await res.json();
+        documentosCache = data.documentos || [];
+        poblarCategorias(documentosCache);
+        renderTabla();
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="5">Error al cargar el catálogo desde la API.</td></tr>`;
+      }
+    }
+
+    document.getElementById("filtro-categoria").addEventListener("change", renderTabla);
+    cargarDatos();
+  </script>
+</body>
+</html>

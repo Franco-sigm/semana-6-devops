@@ -1,0 +1,59 @@
+# Definición declarativa de servicios para el catálogo documental local
+services:
+  api:
+    # Construye la imagen de la API en Flask desde ./api
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: catalogo-api
+    # Variables de entorno inyectadas desde .env (con valores por defecto si no existe)
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      API_INTERNAL_PORT: ${API_INTERNAL_PORT:-5000}
+      CATALOG_TITLE: ${CATALOG_TITLE:-Catálogo Documental Administrativo}
+    # Solo se expone el puerto interno 5000 en la red de Docker (no al host)
+    expose:
+      - "5000"
+    # Red privada compartida entre los servicios del proyecto
+    networks:
+      - devops-net
+    # Volumen opcional para configuración complementaria local
+    volumes:
+      - ./config:/app/config:ro
+    # Comprueba periódicamente que el endpoint /health responda correctamente
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health').read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    # Reinicia el contenedor si se detiene de forma inesperada
+    restart: unless-stopped
+
+  frontend:
+    # Construye la imagen Nginx del frontend desde ./frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: catalogo-frontend
+    # Publica el puerto 8080 del equipo hacia el puerto 80 de Nginx
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    # Espera a que el servicio 'api' pase su healthcheck antes de iniciar
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - devops-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+# Red bridge aislada para comunicación interna mediante nombres de servicio (api / frontend)
+networks:
+  devops-net:
+    driver: bridge
