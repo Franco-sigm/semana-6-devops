@@ -1,0 +1,17 @@
+# Entornos y dependencias
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Variables de entorno reales (nunca subir secretos)
+.env
+
+# Archivos del sistema y editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
